@@ -1,0 +1,148 @@
+name: Build Linux Baseline
+
+on:
+  push:
+    branches:
+      - develop
+      - feature/baseline-engine
+
+    paths:
+      - "engine/upstream.lock"
+      - "scripts/fetch-engine.py"
+      - "scripts/build-linux.sh"
+      - ".github/workflows/build-linux.yml"
+
+  pull_request:
+    branches:
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Linux x86-64 Baseline
+
+    runs-on: ubuntu-24.04
+
+    timeout-minutes: 45
+
+    env:
+      PCMAXXING_BUILD_JOBS: "2"
+
+    steps:
+      - name: Checkout PCMaxxing
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            git
+
+      - name: Show system information
+        run: |
+          uname -a
+          lscpu
+          free -h
+          df -h
+
+      - name: Show development tools
+        run: |
+          python3 --version
+          git --version
+          cmake --version
+          gcc --version
+          g++ --version
+
+      - name: Validate build script
+        run: bash -n scripts/build-linux.sh
+
+      - name: Build Linux baseline
+        run: bash scripts/build-linux.sh
+
+      - name: Verify executable files
+        run: |
+          test -x build/linux-baseline/bin/llama-cli
+          test -x build/linux-baseline/bin/llama-bench
+
+          ls -lh build/linux-baseline/bin/
+
+          file build/linux-baseline/bin/llama-cli
+          file build/linux-baseline/bin/llama-bench
+
+          ldd build/linux-baseline/bin/llama-cli
+
+      - name: Verify upstream source remains clean
+        run: python3 scripts/fetch-engine.py
+
+      - name: Prepare build package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PACKAGE="PCMaxxing-Linux-x64-Baseline"
+          PACKAGE_DIR="$GITHUB_WORKSPACE/build/package/$PACKAGE"
+
+          mkdir -p "$PACKAGE_DIR/bin"
+          mkdir -p "$PACKAGE_DIR/licenses"
+
+          cp build/linux-baseline/bin/llama-cli \
+            "$PACKAGE_DIR/bin/"
+
+          cp build/linux-baseline/bin/llama-bench \
+            "$PACKAGE_DIR/bin/"
+
+          cp LICENSE "$PACKAGE_DIR/LICENSE"
+          cp THIRD_PARTY_NOTICES.md "$PACKAGE_DIR/"
+
+          cp build/llama.cpp/LICENSE \
+            "$PACKAGE_DIR/licenses/llama.cpp-LICENSE.txt"
+
+          (
+            cd build/llama.cpp
+
+            find . -type f \
+              \( -iname 'LICENSE*' \
+              -o -iname 'COPYING*' \
+              -o -iname 'NOTICE*' \) \
+              -not -path './.git/*' \
+              -exec cp --parents -t "$PACKAGE_DIR/licenses" {} +
+          )
+
+          git -C build/llama.cpp rev-parse HEAD \
+            > "$PACKAGE_DIR/ENGINE_REVISION.txt"
+
+          git rev-parse HEAD \
+            > "$PACKAGE_DIR/PCMAXXING_REVISION.txt"
+
+          mkdir -p build/artifacts
+
+          tar -czf "build/artifacts/$PACKAGE.tar.gz" \
+            -C build/package "$PACKAGE"
+
+          cd build/artifacts
+
+          sha256sum "$PACKAGE.tar.gz" > SHA256SUMS.txt
+
+          ls -lh
+
+      - name: Upload Linux build artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: PCMaxxing-Linux-x64-Baseline
+          path: build/artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
