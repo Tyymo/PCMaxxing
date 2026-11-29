@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "engine": {
+    "name": "llama.cpp",
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "revision": "dd002b91f583af0b80140f9a140dc04856bfc2e0",
+    "short_revision": "dd002b91",
+    "license": "MIT",
+    "checkout_mode": "detached",
+    "auto_update": false
+  },
+  "baseline": {
+    "enabled": true,
+    "apply_patches": false,
+    "architecture": "x86_64",
+    "backend": "cpu",
+    "build_type": "Release",
+    "platforms": [
+      "linux",
+      "windows"
+    ]
+  },
+  "experimental": {
+    "swap_moe": {
+      "repository": "https://github.com/ek15072809/Swap-MoE.git",
+      "target_engine_revision": "dd002b91f583af0b80140f9a140dc04856bfc2e0",
+      "patch_file": "llama.cpp-expert-streaming.patch",
+      "enabled": false
+    },
+    "smolmaxxing": {
+      "repository": "https://github.com/hyperionaidev/smolmaxxing.git",
+      "enabled": false
+    }
+  }
+}
