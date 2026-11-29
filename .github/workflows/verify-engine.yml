@@ -1,0 +1,65 @@
+name: Verify Upstream Engine
+
+on:
+  push:
+    branches:
+      - develop
+      - feature/baseline-engine
+
+    paths:
+      - "engine/upstream.lock"
+      - "scripts/fetch-engine.py"
+      - ".github/workflows/verify-engine.yml"
+
+  pull_request:
+    branches:
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-engine:
+    name: Verify on ${{ matrix.os }}
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-24.04
+          - windows-2022
+
+    steps:
+      - name: Checkout PCMaxxing
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check development tools
+        run: |
+          python --version
+          git --version
+
+      - name: Fetch pinned llama.cpp
+        run: python scripts/fetch-engine.py
+
+      - name: Verify existing checkout
+        run: python scripts/fetch-engine.py
+
+      - name: Show engine revision
+        run: git -C build/llama.cpp rev-parse HEAD
+
+      - name: Verify checkout status
+        run: git -C build/llama.cpp status --short
