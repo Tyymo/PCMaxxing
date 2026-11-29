@@ -22,7 +22,7 @@ and storage-based model streaming.
 
 ## Development Status
 
-Current phase: Project Foundation
+Current phase: Baseline Inference Engine
 
 Current development version: 0.0.1.dev0
 
@@ -39,10 +39,10 @@ Target: v0.0.1
 - [x] Add MIT license.
 - [x] Initialize directory structure.
 - [x] Create development roadmap.
-- [ ] Pin llama.cpp upstream revision.
-- [ ] Review third-party licenses.
-- [ ] Create third-party attribution notices.
-- [ ] Configure development branches.
+- [x] Pin llama.cpp upstream revision.
+- [x] Review third-party licenses.
+- [x] Create third-party attribution notices.
+- [x] Configure development branches.
 
 ### Acceptance Criteria
 
