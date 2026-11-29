@@ -1,0 +1,286 @@
+name: Build Windows Baseline
+
+on:
+  push:
+    branches:
+      - develop
+      - feature/baseline-engine
+
+    paths:
+      - "engine/upstream.lock"
+      - "scripts/fetch-engine.py"
+      - "scripts/build-windows.ps1"
+      - ".github/workflows/build-windows.yml"
+
+  pull_request:
+    branches:
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Windows x86-64 Baseline
+
+    runs-on: windows-2022
+
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: pwsh
+
+    env:
+      PCMAXXING_BUILD_JOBS: "2"
+
+    steps:
+      - name: Checkout PCMaxxing
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Show system information
+        run: |
+          Get-CimInstance Win32_OperatingSystem |
+            Select-Object Caption, Version, OSArchitecture
+
+          Get-CimInstance Win32_Processor |
+            Select-Object Name, NumberOfCores, NumberOfLogicalProcessors
+
+          Get-CimInstance Win32_ComputerSystem |
+            Select-Object TotalPhysicalMemory
+
+          Get-PSDrive -PSProvider FileSystem
+
+      - name: Show development tools
+        run: |
+          python --version
+          git --version
+          cmake --version
+
+      - name: Validate PowerShell build script
+        run: |
+          $Tokens = $null
+          $Errors = $null
+
+          $Script = Join-Path $PWD "scripts/build-windows.ps1"
+
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            $Script,
+            [ref]$Tokens,
+            [ref]$Errors
+          ) | Out-Null
+
+          if ($Errors.Count -gt 0) {
+            $Errors | Format-List *
+            throw "PowerShell script validation failed."
+          }
+
+          Write-Host "PowerShell syntax validation successful."
+
+      - name: Build Windows baseline
+        run: |
+          & ./scripts/build-windows.ps1
+
+      - name: Verify executable files
+        run: |
+          $BinDir = "build/windows-baseline/bin/Release"
+
+          foreach ($Name in @("llama-cli.exe", "llama-bench.exe")) {
+            $File = Join-Path $BinDir $Name
+
+            if (-not (Test-Path $File -PathType Leaf)) {
+              throw "Missing executable: $File"
+            }
+          }
+
+          Get-ChildItem $BinDir -File |
+            Select-Object Name, Length
+
+      - name: Verify upstream source remains clean
+        run: |
+          python scripts/fetch-engine.py
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Upstream verification failed."
+          }
+
+      - name: Prepare build package
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $Package = "PCMaxxing-Windows-x64-Baseline"
+
+          $PackageDir = Join-Path `
+            $env:GITHUB_WORKSPACE "build/package/$Package"
+
+          $BinDir = Join-Path `
+            $PackageDir "bin"
+
+          $LicenseDir = Join-Path `
+            $PackageDir "licenses"
+
+          $ArtifactDir = Join-Path `
+            $env:GITHUB_WORKSPACE "build/artifacts"
+
+          New-Item -ItemType Directory `
+            -Force -Path $BinDir | Out-Null
+
+          New-Item -ItemType Directory `
+            -Force -Path $LicenseDir | Out-Null
+
+          New-Item -ItemType Directory `
+            -Force -Path $ArtifactDir | Out-Null
+
+          Copy-Item `
+            "build/windows-baseline/bin/Release/llama-cli.exe" `
+            $BinDir
+
+          Copy-Item `
+            "build/windows-baseline/bin/Release/llama-bench.exe" `
+            $BinDir
+
+          Copy-Item "LICENSE" $PackageDir
+
+          Copy-Item "THIRD_PARTY_NOTICES.md" $PackageDir
+
+          Copy-Item `
+            "build/llama.cpp/LICENSE" `
+            (Join-Path $LicenseDir "llama.cpp-LICENSE.txt")
+
+          $SourceDir = Join-Path `
+            $env:GITHUB_WORKSPACE "build/llama.cpp"
+
+          $TrackedFiles = git -C $SourceDir ls-files
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to enumerate upstream files."
+          }
+
+          foreach ($RelativePath in $TrackedFiles) {
+
+            $Name = [System.IO.Path]::GetFileName($RelativePath)
+
+            if ($Name -match '^(LICENSE|COPYING|NOTICE)') {
+
+              $SourceFile = Join-Path `
+                $SourceDir $RelativePath
+
+              $TargetFile = Join-Path `
+                $LicenseDir $RelativePath
+
+              $ParentDir = Split-Path `
+                -Parent $TargetFile
+
+              New-Item -ItemType Directory `
+                -Force -Path $ParentDir | Out-Null
+
+              Copy-Item `
+                -LiteralPath $SourceFile `
+                -Destination $TargetFile
+            }
+          }
+
+          $EngineRevision = git -C $SourceDir rev-parse HEAD
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to identify engine revision."
+          }
+
+          $EngineRevision | Set-Content `
+            (Join-Path $PackageDir "ENGINE_REVISION.txt") `
+            -Encoding ascii
+
+          $ProjectRevision = git rev-parse HEAD
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to identify project revision."
+          }
+
+          $ProjectRevision | Set-Content `
+            (Join-Path $PackageDir "PCMAXXING_REVISION.txt") `
+            -Encoding ascii
+
+          @"
+          PCMaxxing Windows x64 Baseline
+
+          Experimental CPU-only inference build.
+
+          A compatible Microsoft Visual C++ x64 Runtime
+          may be required.
+
+          No AI models are bundled.
+
+          Legacy CPU compatibility is not yet verified.
+
+          Run bin\llama-cli.exe --version to check startup.
+          "@ | Set-Content `
+            (Join-Path $PackageDir "README.txt") `
+            -Encoding utf8
+
+          $ZipFile = Join-Path `
+            $ArtifactDir "$Package.zip"
+
+          Compress-Archive `
+            -LiteralPath $PackageDir `
+            -DestinationPath $ZipFile `
+            -CompressionLevel Optimal `
+            -Force
+
+          $Hash = (Get-FileHash `
+            -Path $ZipFile `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          "$Hash  $Package.zip" | Set-Content `
+            (Join-Path $ArtifactDir "SHA256SUMS.txt") `
+            -Encoding ascii
+
+          Get-ChildItem $ArtifactDir |
+            Select-Object Name, Length
+
+      - name: Test packaged executables
+        run: |
+          $Package = "PCMaxxing-Windows-x64-Baseline"
+
+          $ZipFile = "build/artifacts/$Package.zip"
+          $TestDir = "build/package-test"
+
+          Expand-Archive `
+            -LiteralPath $ZipFile `
+            -DestinationPath $TestDir `
+            -Force
+
+          $Cli = Join-Path `
+            $TestDir "$Package/bin/llama-cli.exe"
+
+          $Bench = Join-Path `
+            $TestDir "$Package/bin/llama-bench.exe"
+
+          & $Cli --version
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaged llama-cli startup failed."
+          }
+
+          & $Bench --help
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaged llama-bench startup failed."
+          }
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: PCMaxxing-Windows-x64-Baseline
+          path: build/artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
