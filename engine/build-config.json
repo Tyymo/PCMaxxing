@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "architecture": "x86_64",
+  "build_type": "Release",
+  "default_profile": "legacy",
+  "default_build_jobs": 2,
+  "targets": [
+    "llama-cli",
+    "llama-bench"
+  ],
+  "common_options": {
+    "BUILD_SHARED_LIBS": false,
+    "GGML_CPU": true,
+    "GGML_NATIVE": false,
+    "GGML_BACKEND_DL": false,
+    "GGML_CPU_ALL_VARIANTS": false,
+    "GGML_CCACHE": false,
+    "GGML_LTO": false,
+    "GGML_SSE42": false,
+    "GGML_AVX": false,
+    "GGML_AVX2": false,
+    "GGML_AVX_VNNI": false,
+    "GGML_AVX512": false,
+    "GGML_AVX512_VBMI": false,
+    "GGML_AVX512_VNNI": false,
+    "GGML_AVX512_BF16": false,
+    "GGML_BMI2": false,
+    "GGML_CUDA": false,
+    "GGML_VULKAN": false,
+    "GGML_HIP": false,
+    "GGML_METAL": false,
+    "GGML_SYCL": false,
+    "GGML_OPENCL": false,
+    "GGML_RPC": false,
+    "GGML_BLAS": false,
+    "GGML_LLAMAFILE": false,
+    "LLAMA_BUILD_COMMON": true,
+    "LLAMA_BUILD_TOOLS": true,
+    "LLAMA_BUILD_SERVER": true,
+    "LLAMA_BUILD_UI": false,
+    "LLAMA_USE_PREBUILT_UI": false,
+    "LLAMA_BUILD_APP": false,
+    "LLAMA_BUILD_TESTS": false,
+    "LLAMA_BUILD_EXAMPLES": false,
+    "LLAMA_CONNECT": false,
+    "LLAMA_OPENSSL": false
+  },
+  "platforms": {
+    "linux": {
+      "runner": "ubuntu-24.04",
+      "compiler": "gcc",
+      "cxx_compiler": "g++",
+      "binary_suffix": "",
+      "binary_directory": "bin",
+      "options": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_C_FLAGS": "-march=x86-64 -mtune=generic",
+        "CMAKE_CXX_FLAGS": "-march=x86-64 -mtune=generic",
+        "GGML_OPENMP": true,
+        "GGML_FMA": false,
+        "GGML_F16C": false,
+        "GGML_AMX_TILE": false,
+        "GGML_AMX_INT8": false,
+        "GGML_AMX_BF16": false
+      }
+    },
+    "windows": {
+      "runner": "windows-2022",
+      "compiler": "msvc",
+      "generator": "Visual Studio 17 2022",
+      "generator_architecture": "x64",
+      "binary_suffix": ".exe",
+      "binary_directory": "bin/Release",
+      "options": {
+        "GGML_OPENMP": false
+      }
+    }
+  },
+  "profiles": {
+    "legacy": {
+      "display_name": "Legacy x86-64",
+      "description": "Baseline CPU build without AVX",
+      "required_cpu_features": [
+        "sse2"
+      ],
+      "options": {},
+      "platform_options": {},
+      "validation_status": "experimental"
+    },
+    "avx": {
+      "display_name": "AVX",
+      "description": "CPU build for AVX-capable processors",
+      "required_cpu_features": [
+        "sse2",
+        "sse4_2",
+        "avx"
+      ],
+      "options": {
+        "GGML_SSE42": true,
+        "GGML_AVX": true
+      },
+      "platform_options": {},
+      "validation_status": "experimental"
+    },
+    "avx2": {
+      "display_name": "AVX2",
+      "description": "Optimized CPU build for AVX2 processors",
+      "required_cpu_features": [
+        "sse2",
+        "sse4_2",
+        "avx",
+        "avx2",
+        "fma",
+        "f16c",
+        "bmi2"
+      ],
+      "options": {
+        "GGML_SSE42": true,
+        "GGML_AVX": true,
+        "GGML_AVX2": true,
+        "GGML_BMI2": true
+      },
+      "platform_options": {
+        "linux": {
+          "GGML_FMA": true,
+          "GGML_F16C": true
+        }
+      },
+      "validation_status": "experimental"
+    }
+  }
+}
